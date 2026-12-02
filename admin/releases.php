@@ -58,8 +58,6 @@ admin_page_open(t('releases.title'), 'releases');
             <a class="rowlink" href="albums.php?edit=<?= (int)$a['id'] ?>"><?= e(t('action.edit')) ?></a>
             <?php if ($pageUrl !== ''): ?>
                 &middot; <a class="rowlink" href="../<?= e(ltrim($pageUrl, '/')) ?>" target="_blank" rel="noopener"><?= e($pageUrl) ?></a>
-            <?php else: ?>
-                &middot; <span class="small"><?= e(t('albums.preview_in_form')) ?></span>
             <?php endif; ?>
             &middot;
             <form method="post" onsubmit="return confirm('<?= e(t('albums.confirm_delete')) ?>')">

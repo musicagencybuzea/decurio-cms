@@ -14,7 +14,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: albums.php');
     exit;
 }
+try {
 csrf_check();
+header('Cache-Control: no-store, max-age=0'); // the preview must never come from a cache
 
 $p = collect_album_post(true);
 
@@ -30,6 +32,16 @@ if (!empty($_FILES['cover']['name']) && $_FILES['cover']['error'] === UPLOAD_ERR
         if (move_uploaded_file($_FILES['cover']['tmp_name'], $dir . '/' . $name)) {
             $cover = 'uploads/albums/' . $name;
         }
+    }
+}
+// cover chosen from the cover library (no file upload this time)
+if ($cover === '' && !empty($_POST['cover_lib_id'])) {
+    try {
+        $st3 = db()->prepare('SELECT file_path FROM covers WHERE id=?');
+        $st3->execute([(int)$_POST['cover_lib_id']]);
+        $cover = (string)$st3->fetchColumn();
+    } catch (Throwable $e5) {
+        $cover = '';
     }
 }
 // replace an old preview file when a new one comes in
@@ -51,11 +63,24 @@ $_SESSION['preview_snapshot'] = [
     'extra_socials_json' => json_encode($p['extras'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: null,
     'sticker_slots_json' => $p['stickers_on'] ? json_encode($p['slots']) : null,
     'bg_preset' => $p['bg'],
+    'video_id' => save_video_upload() ?: ($p['video_id'] ?? null),
     'box_color' => $p['box_color'],
     'box_transparent' => $p['box_transparent'],
+    'link_text' => $p['link_text'] !== '' ? $p['link_text'] : null,
+    'flag_color' => $p['flag_color'] !== '' ? $p['flag_color'] : null,
+    'accent_color' => $p['accent_color'] !== '' ? $p['accent_color'] : null,
+    'video_dim' => $p['video_dim'],
+    'blur_amount' => $p['blur_amount'],
     'status' => 'draft',
     'publish_at' => null,
 ];
 
-header('Location: ../?preview=1&lang=' . lang());
+header('Location: ../preview-page.php?lang=' . lang());
 exit;
+} catch (Throwable $e) {
+    // the JS in albums.php extracts this marker and shows the exact reason in the preview frame
+    echo '<!--PREVIEW-ERROR: step 1 (saving the form state): '
+        . htmlspecialchars($e->getMessage(), ENT_QUOTES)
+        . ' (line ' . $e->getLine() . ') -->';
+    exit;
+}

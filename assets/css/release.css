@@ -16,15 +16,10 @@ body.release-page {
   z-index: -2;
   background-size: cover;
   background-position: center;
-  filter: blur(60px) saturate(.75);
-  opacity: .32;
+  filter: blur(26px) saturate(1.35) brightness(1.04); /* fallback; strength is set inline per release */
+  opacity: .85;
 }
-.bg-blur-layer::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgba(20, 20, 20, .45);
-}
+/* NO dark veil over the blur any more: it muted every colour (v1.4 phase 2c) */
 
 .bg-noir { background: #141414; color: #f0f0f0; }
 .bg-gris { background: #4d4d4d; color: #f0f0f0; }
@@ -32,6 +27,8 @@ body.release-page {
 .bg-beige { background: #d6b399; color: #141414; }
 .bg-rose { background: #f05078; color: #141414; }
 .bg-blur { background: #141414; color: #f0f0f0; }
+/* cover-adapted backgrounds (adapt1/2/3): dark fallback, recoloured by script from the cover palette */
+.bg-adapt { background: #141414; color: #f0f0f0; }
 
 .release-wrap {
   position: relative;
@@ -40,8 +37,17 @@ body.release-page {
   padding: var(--rel-top, 38px) 22px 72px;
   display: flex;
   flex-direction: column;
-  gap: var(--rel-gap, 16px);
+  gap: 0; /* the block distances are now two separate settings (margins below) */
 }
+/* Independent layout of the release page:
+   - the decur.io link NEVER moves (fixed distance above the cover)
+   - knob 1 (--rel-gap)  = cover <-> titles
+   - knob 2 (--rel-gap2) = titles <-> link box
+   - the social icons hang off the link box with a FIXED distance: they ride up/down with it */
+.release-cover { margin-top: var(--rel-cov, 6px); }
+.release-head { margin-top: var(--rel-gap, 6px); }
+.link-box { margin-top: var(--rel-gap2, 6px); }
+.socials { margin-top: 18px; }
 
 .release-brand {
   align-self: center;
@@ -100,25 +106,28 @@ body.release-page {
 }
 .release-artists { margin-top: 5px; font-size: var(--rel-meta, 14px); opacity: .62; letter-spacing: .04em; }
 .release-head .album-flags { justify-content: center; margin-top: 9px; }
-/* v1.4 fix: neutralise les marges par défaut des <p> à l'intérieur du bloc titre —
-   grâce à cela, "Release page — gap between the blocks" contrôle réellement tout l'espace */
+/* v1.4 fix: neutralise TOUTES les marges par défaut du navigateur (h1 + <p>) à l'intérieur du bloc
+   titre — c'étaient elles qui créaient le grand vide entre les titres et la box de liens.
+   Grâce à cela, "Release page — gap between the blocks" contrôle réellement tout l'espace. */
+.release-head h1,
 .release-head .release-subtitle,
 .release-head .release-artists,
-.release-head .album-flags { margin-bottom: 0; }
+.release-head .album-flags { margin: 0; }
+.release-head .album-flags { margin-top: 9px; }
 
 /* ---------- link box ---------- */
 .link-box {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px 14px;
+  padding: 12px 14px;
   border: 1px solid rgba(20, 20, 20, .22);
 }
 .link-box .small { text-align: center; opacity: .6; font-size: .78rem; }
 
 /* link rows: layout (base) lives in site.css — release page only overrides colours */
 .rlink { border: 1px solid rgba(20, 20, 20, .25); }
-.rlink.primary { border-color: #f05078; }
+/* v1.4 phase 2b: the first link is NOT pre-selected/highlighted any more */
 .rlink .act:hover { color: #141414; }
 
 /* possible link-box colours, independent of the background */
@@ -202,3 +211,78 @@ body.release-page {
 /* ---------- v1.3 / v1.4 ---------- */
 .release-artists .artist { white-space: nowrap; }
 .release-cover { position: relative; } /* anchors the stickers */
+
+/* ---------- v1.4 phase 2 ---------- */
+/* a sticker overhangs above the cover: only the cover slides down, so the
+   return link (decur.io, top-centre) stays pinned at the very top of the page.
+   The overhang (10%) is ADDED to the "label link <-> cover" setting, so raising
+   that setting pushes the cover + sticker further down, clear of the logo. */
+.has-sticker .release-cover { margin-top: calc(var(--rel-cov, 6px) + 10%); }
+/* manual control of the link text colour (Settings - Design): wins over the automatic
+   light-background contrast rule as soon as a choice is made */
+.release-page.ink-clair .link-box .rlink,
+.release-page.ink-clair .link-box .small { color: #f0f0f0 !important; }
+.release-page.ink-fonce .link-box .rlink,
+.release-page.ink-fonce .link-box .small { color: #141414 !important; }
+
+/* ---------- v1.4 phase 2: 4 background designs ---------- */
+/* blur strength: no more fixed grades - a slider (0 % sharp ... 100 % extremely blurred)
+   is rendered INLINE on the layer by release-page.php; colours stay vivid (saturate up,
+   no dark veil). Legacy blur1/2/3 values map to 25/50/80 %. */
+/* Ambilight: oversized, heavily blurred copy of the cover glowing behind it */
+.bg-ambilight { background: #141414; color: #f0f0f0; }
+.ambilight-glow {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 120%; height: 120%;
+  transform: translate(-50%, -50%);
+  object-fit: cover;
+  filter: blur(55px) saturate(1.6);
+  opacity: .8;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 12px;
+}
+.release-cover { z-index: 0; }
+.release-cover img.cover-img, .release-cover .cover-placeholder { position: relative; z-index: 1; }
+/* Video / Canvas background: landscape screen = fully visible with black bars;
+   portrait screen (phone) = proportional fill, sides cropped if needed. */
+.bg-video { background: #141414; color: #f0f0f0; }
+video.bg-canvas-video {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh; /* mobile: follows the real viewport height */
+  object-fit: contain; /* horizontal screen: video fully visible, black bars complete the sides */
+  background: #141414;
+  z-index: -1;
+  pointer-events: none;
+}
+/* vertical screen (phone held upright): proportional fill, crops the sides, never stretched */
+@media (orientation: portrait) {
+  video.bg-canvas-video { object-fit: cover; }
+}
+
+/* ---------- v1.4 phase 2b ---------- */
+/* per-release flag colour (falls back to the accent colour = button colour) */
+.release-page .album-flags .flag { color: var(--rel-flag, var(--accent)); }
+
+/* really transparent link box: no fill, no border lines, no blur - whatever the
+   page background and whatever the box colour is */
+.link-box.box-transparent,
+.bg-noir .link-box.box-transparent,
+.bg-blur .link-box.box-transparent,
+.bg-blanc .link-box.box-transparent,
+.bg-beige .link-box.box-transparent,
+.bg-rose .link-box.box-transparent,
+.bg-gris .link-box.box-transparent,
+.bg-ambilight .link-box.box-transparent,
+.bg-video .link-box.box-transparent,
+.bg-adapt .link-box.box-transparent {
+  background: transparent !important;
+  border-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

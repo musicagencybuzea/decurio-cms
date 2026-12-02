@@ -7,3 +7,7 @@ uploads/stickers/*
 !uploads/stickers/.htaccess
 .DS_Store
 Thumbs.db
+uploads/videos/*
+!uploads/videos/.htaccess
+uploads/covers/*
+!uploads/covers/.htaccess

@@ -47,102 +47,6 @@ function fetch_remote_image(string $url): ?string
     return 'uploads/albums/' . $filename;
 }
 
-/** Validate the catalogue number: 007 (main release) or 007A (linked release, letter suffix). */
-function clean_release_number(string $raw): string
-{
-    if (!preg_match('/^(\d{1,4})([A-Za-z])?$/', $raw, $m)) return '';
-    $number = str_pad($m[1], 3, '0', STR_PAD_LEFT);
-    return isset($m[2]) ? $number . strtoupper($m[2]) : $number;
-}
-
-/** Collect the album fields from a POST — shared by the save action and the live preview. */
-function collect_album_post(bool $forPreview): array
-{
-    $out = [];
-    $out['title'] = trim($_POST['title'] ?? '');
-    if ($out['title'] === '' && !$forPreview) fail(t('err.title_required'));
-    $out['subtitle'] = trim($_POST['subtitle'] ?? '');
-    $out['artists'] = trim($_POST['artists'] ?? '');
-    $out['is_single'] = isset($_POST['is_single']) ? 1 : 0;
-
-    $rawNumber = preg_replace('/\s+/', '', (string)($_POST['release_number'] ?? ''));
-    $releaseNumber = $rawNumber !== '' ? clean_release_number($rawNumber) : '';
-    if ($rawNumber !== '' && $releaseNumber === '' && !$forPreview) fail(t('err.number_invalid'));
-    $out['release_number'] = $releaseNumber;
-
-    $rd = trim((string)($_POST['release_date'] ?? ''));
-    $out['release_date'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rd) ? $rd : '';
-
-    // Links: one unified draggable list, with an optional action word per row
-    $links = [];
-    $names = $_POST['link_name'] ?? [];
-    $urls = $_POST['link_url'] ?? [];
-    $actions = $_POST['link_action'] ?? [];
-    foreach ($names as $i => $name) {
-        $url = trim((string)($urls[$i] ?? ''));
-        $name = trim((string)$name);
-        if ($name === '' && !filter_var($url, FILTER_VALIDATE_URL)) continue;
-        $action = trim((string)($actions[$i] ?? ''));
-        if ($action === 'custom') $action = trim((string)($_POST['link_action_custom'][$i] ?? ''));
-        if ($action === '') $action = 'play'; // default action
-        if (!in_array($action, LINK_ACTIONS, true) && mb_strlen($action) > 12) $action = mb_substr($action, 0, 12);
-        $links[] = ['name' => $name !== '' ? $name : 'Listen', 'url' => filter_var($url, FILTER_VALIDATE_URL) ? $url : '', 'action' => $action];
-    }
-    $links = array_values(array_filter($links, fn($l) => $l['url'] !== ''));
-    $out['links'] = $links;
-
-    // Socials: four fixed accounts + extra accounts (two artists, two Instagram accounts, ...)
-    $socials = [];
-    foreach (['instagram', 'facebook', 'tiktok', 'youtube'] as $key) {
-        $u = trim((string)($_POST['socials'][$key] ?? ''));
-        if ($u !== '' && filter_var($u, FILTER_VALIDATE_URL)) $socials[$key] = $u;
-    }
-    $out['socials'] = $socials;
-    $extras = [];
-    $exPlatforms = $_POST['extra_platform'] ?? [];
-    $exUrls = $_POST['extra_url'] ?? [];
-    foreach ($exPlatforms as $i => $platform) {
-        $platform = (string)$platform;
-        $u = trim((string)($exUrls[$i] ?? ''));
-        if (in_array($platform, ['instagram', 'facebook', 'tiktok', 'youtube'], true)
-            && $u !== '' && filter_var($u, FILTER_VALIDATE_URL)) {
-            $extras[] = ['platform' => $platform, 'url' => $u];
-        }
-    }
-    $out['extras'] = $extras;
-
-    // Stickers: up to 3, position + size
-    $stickersOn = isset($_POST['stickers_enable']);
-    $slots = [];
-    if ($stickersOn) {
-        $used = [];
-        for ($i = 1; $i <= 3; $i++) {
-            $sid = (int)($_POST['sticker_' . $i] ?? 0);
-            if ($sid <= 0) continue;
-            $exists = db()->prepare('SELECT id FROM stickers WHERE id=?');
-            $exists->execute([$sid]);
-            if (!$exists->fetch()) continue;
-            $pos = (string)($_POST['sticker_pos_' . $i] ?? 'tl');
-            if (!in_array($pos, STICKER_POSITIONS, true) || in_array($pos, $used, true)) {
-                foreach (STICKER_POSITIONS as $p2) {
-                    if (!in_array($p2, $used, true)) { $pos = $p2; break; }
-                }
-            }
-            $used[] = $pos;
-            $size = (string)($_POST['sticker_size_' . $i] ?? '2');
-            if (!in_array($size, ['1', '2', '3'], true)) $size = '2';
-            $slots[] = ['sticker_id' => $sid, 'position' => $pos, 'size' => $size];
-        }
-    }
-    $out['stickers_on'] = $stickersOn && $slots;
-    $out['slots'] = $slots;
-
-    $out['bg'] = in_array($_POST['bg_preset'] ?? 'noir', BG_PRESETS, true) ? $_POST['bg_preset'] : 'noir';
-    $out['box_color'] = in_array($_POST['box_color'] ?? 'auto', BOX_COLORS, true) ? $_POST['box_color'] : 'auto';
-    $out['box_transparent'] = isset($_POST['box_transparent']) ? 1 : 0;
-    return $out;
-}
-
 /** Handle the cover: manual upload wins, then the Spotify-provided URL, then the previous cover. */
 function resolve_cover(int $oldId): string
 {
@@ -153,12 +57,46 @@ function resolve_cover(int $oldId): string
         if ($fetched === null) fail(t('err.cover_fetch'));
         return $fetched;
     }
+    // choose from the cover library (only when no file and no Spotify URL were given)
+    $libId = (int)($_POST['cover_lib_id'] ?? 0);
+    if ($libId > 0) {
+        try {
+            $st2 = db()->prepare('SELECT file_path FROM covers WHERE id=?');
+            $st2->execute([$libId]);
+            $libPath = (string)$st2->fetchColumn();
+            if ($libPath !== '') return $libPath;
+        } catch (Throwable $e3) {
+            // covers table not migrated yet
+        }
+    }
     if ($oldId) {
         $stmt = db()->prepare('SELECT cover_path FROM albums WHERE id=?');
         $stmt->execute([$oldId]);
         return (string)$stmt->fetchColumn();
     }
     return '';
+}
+
+/** Column names that really exist in the albums table (robust even if a migration was not imported yet). */
+function album_columns(): array
+{
+    static $cols = null;
+    if ($cols === null) {
+        $cols = [];
+        try {
+            $cols = db()->query('SHOW COLUMNS FROM albums')->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        } catch (Throwable $e) {
+            $cols = [];
+        }
+        if (!$cols) {
+            // SHOW COLUMNS failed (should not happen): fall back to the full known list
+            $cols = ['id', 'title', 'subtitle', 'is_single', 'release_number', 'artists', 'cover_path',
+                'links_json', 'socials_json', 'extra_socials_json', 'sticker_slots_json', 'music_id', 'bg_preset',
+                'video_id', 'video_dim', 'blur_amount', 'box_color', 'box_transparent', 'link_text', 'flag_color', 'accent_color',
+                'release_date', 'publish_at', 'status', 'sort_order', 'created_at', 'updated_at'];
+        }
+    }
+    return $cols;
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['preview_mode'])) {
@@ -185,14 +123,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['preview_mode'])) {
 
     $cover = resolve_cover($id);
 
-    if ($id) {
-        $q = db()->prepare('UPDATE albums SET title=?,subtitle=?,is_single=?,release_number=?,artists=?,cover_path=?,links_json=?,socials_json=?,extra_socials_json=?,sticker_slots_json=?,bg_preset=?,box_color=?,box_transparent=?,release_date=?,publish_at=?,status=?,updated_at=NOW() WHERE id=?');
-        $q->execute([$p['title'], $p['subtitle'], $p['is_single'], $p['release_number'] !== '' ? $p['release_number'] : null, $p['artists'], $cover, json_encode($p['links'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), json_encode($p['socials'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), json_encode($p['extras'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: null, ($p['stickers_on'] ? json_encode($p['slots']) : null), $p['bg'], $p['box_color'], $p['box_transparent'], $p['release_date'] !== '' ? $p['release_date'] : null, $publishAt, $status, $id]);
-    } else {
-        $min = (int)db()->query('SELECT COALESCE(MIN(sort_order),10) FROM albums')->fetchColumn();
-        $q = db()->prepare('INSERT INTO albums(title,subtitle,is_single,release_number,artists,cover_path,links_json,socials_json,extra_socials_json,sticker_slots_json,bg_preset,box_color,box_transparent,release_date,publish_at,status,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())');
-        $q->execute([$p['title'], $p['subtitle'], $p['is_single'], $p['release_number'] !== '' ? $p['release_number'] : null, $p['artists'], $cover, json_encode($p['links'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), json_encode($p['socials'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), json_encode($p['extras'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: null, ($p['stickers_on'] ? json_encode($p['slots']) : null), $p['bg'], $p['box_color'], $p['box_transparent'], $p['release_date'] !== '' ? $p['release_date'] : null, $publishAt, $status, $min - 10]);
+    // video/Canvas background: a freshly uploaded file goes straight into the video library
+    $newVideoId = save_video_upload();
+    if ($newVideoId) $p['video_id'] = $newVideoId;
+
+    // Build the row data, then keep ONLY the columns that exist in this database.
+    // This makes saving immune to a migration that has not been imported yet, and
+    // immune to placeholder/column mismatches (the former "save = error page" bug).
+    $data = [
+        'title' => $p['title'],
+        'subtitle' => $p['subtitle'],
+        'is_single' => $p['is_single'],
+        'release_number' => $p['release_number'] !== '' ? $p['release_number'] : null,
+        'artists' => $p['artists'],
+        'cover_path' => $cover,
+        'links_json' => json_encode($p['links'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        'socials_json' => json_encode($p['socials'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        'extra_socials_json' => json_encode($p['extras'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: null,
+        'sticker_slots_json' => ($p['stickers_on'] ? json_encode($p['slots']) : null),
+        'bg_preset' => $p['bg'],
+        'video_id' => $p['video_id'],
+        'video_dim' => $p['video_dim'],
+        'blur_amount' => $p['blur_amount'],
+        'box_color' => $p['box_color'],
+        'box_transparent' => $p['box_transparent'],
+        'link_text' => $p['link_text'] !== '' ? $p['link_text'] : null,
+        'flag_color' => $p['flag_color'] !== '' ? $p['flag_color'] : null,
+        'accent_color' => $p['accent_color'] !== '' ? $p['accent_color'] : null,
+        'release_date' => $p['release_date'] !== '' ? $p['release_date'] : null,
+        'publish_at' => $publishAt,
+        'status' => $status,
+    ];
+    $cols = album_columns();
+    $data = array_intersect_key($data, array_flip($cols));
+    try {
+        if ($id && in_array('id', $cols, true)) {
+            if (in_array('updated_at', $cols, true)) $data['updated_at'] = date('Y-m-d H:i:s');
+            $set = implode(', ', array_map(fn($c) => "`$c`=?", array_keys($data)));
+            $q = db()->prepare("UPDATE albums SET $set WHERE id=?");
+            $q->execute([...array_values($data), $id]);
+        } else {
+            if (in_array('sort_order', $cols, true)) {
+                $min = (int)db()->query('SELECT COALESCE(MIN(sort_order),10) FROM albums')->fetchColumn();
+                $data['sort_order'] = $min - 10;
+            }
+            if (in_array('created_at', $cols, true)) $data['created_at'] = date('Y-m-d H:i:s');
+            if (in_array('updated_at', $cols, true)) $data['updated_at'] = date('Y-m-d H:i:s');
+            $names = implode(', ', array_map(fn($c) => "`$c`", array_keys($data)));
+            $marks = implode(', ', array_fill(0, count($data), '?'));
+            $q = db()->prepare("INSERT INTO albums($names) VALUES($marks)");
+            $q->execute(array_values($data));
+        }
+    } catch (Throwable $eSave) {
+        // clear, branded error instead of the host's error page
+        fail(t('err.save_db') . ' ' . $eSave->getMessage());
     }
+    // auto-add the cover to the cover library only AFTER the album is safely stored
+    // (before, a failed save left the cover in the library while the release was lost)
+    register_cover($cover, $p['title']);
     unset($_SESSION['preview_snapshot']); // saved version now matches the preview
     redirect('releases.php?saved=1');
 }
@@ -208,6 +196,16 @@ $platforms = db()->query('SELECT * FROM platforms WHERE active=1 ORDER BY sort_o
 $preferred = array_values(array_filter($platforms, fn($p) => !empty($p['preferred'])));
 $others = array_values(array_filter($platforms, fn($p) => empty($p['preferred'])));
 $stickers = db()->query('SELECT id, name, image_path FROM stickers ORDER BY name')->fetchAll();
+try {
+    $covers = db()->query('SELECT id, name, file_path FROM covers ORDER BY name')->fetchAll();
+} catch (Throwable $e4) {
+    $covers = []; // covers table not migrated yet
+}
+try {
+    $videos = db()->query('SELECT id, name, file_path FROM videos ORDER BY name')->fetchAll();
+} catch (Throwable $e) {
+    $videos = []; // videos table not migrated yet
+}
 $editLinks = $edit ? (json_decode($edit['links_json'] ?: '[]', true) ?: []) : [];
 $editSlots = $edit ? (json_decode($edit['sticker_slots_json'] ?: '[]', true) ?: []) : [];
 $socials = $edit ? (json_decode($edit['socials_json'] ?: '[]', true) ?: []) : [];
@@ -262,8 +260,8 @@ admin_page_open(t('albums.manage'), 'albums');
 
         <p class="check-row"><input type="checkbox" id="stickers_enable" name="stickers_enable" value="1" <?= $editSlots ? 'checked' : '' ?>><label class="inline" for="stickers_enable"><?= e(t('albums.field.stickers_enable')) ?></label></p>
         <div id="sticker-panel"<?= $editSlots ? '' : ' hidden' ?>>
-            <?php for ($i = 1; $i <= 3; $i++): $slot = $editSlots[$i - 1] ?? null; ?>
-                <div class="sticker-slot">
+            <?php $visibleSlots = max(1, count($editSlots)); for ($i = 1; $i <= 3; $i++): $slot = $editSlots[$i - 1] ?? null; ?>
+                <div class="sticker-slot" data-slot="<?= $i ?>"<?= $i > $visibleSlots ? ' hidden' : '' ?>>
                     <label for="sticker_<?= $i ?>"><?= e(t('albums.sticker.slot')) ?> <?= $i ?></label>
                     <select id="sticker_<?= $i ?>" name="sticker_<?= $i ?>">
                         <option value="0">&mdash;</option>
@@ -285,11 +283,23 @@ admin_page_open(t('albums.manage'), 'albums');
                     </select>
                 </div>
             <?php endfor; ?>
+            <p class="check-row"><button type="button" id="add-sticker-slot" class="linklike"<?= count($editSlots) >= 3 ? ' hidden' : '' ?>>&plus; <?= e(t('albums.sticker.add_another')) ?></button></p>
             <p class="small"><a href="library.php?section=stickers"><?= e(t('stickers.add')) ?> &rarr;</a></p>
         </div>
 
         <label for="cover"><?= e(t('albums.field.cover')) ?></label>
         <input id="cover" type="file" name="cover" accept="image/jpeg,image/png,image/webp">
+        <?php $curCover = (string)($edit['cover_path'] ?? ''); ?>
+        <label for="cover_lib_id"><?= e(t('albums.cover_lib')) ?></label>
+        <select id="cover_lib_id" name="cover_lib_id">
+            <option value=""><?= e(t('albums.cover_lib_none')) ?></option>
+            <?php foreach ($covers as $c3): ?>
+                <option value="<?= (int)$c3['id'] ?>"<?= $curCover !== '' && (string)$c3['file_path'] === $curCover ? ' selected' : '' ?>><?= e($c3['name']) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <?php if ($curCover !== ''): ?>
+            <img class="cover-current-thumb" src="../<?= e($curCover) ?>" alt="">
+        <?php endif; ?>
         <?php if (!empty($edit['cover_path'])): ?>
             <p class="small"><?= e(t('albums.field.cover_current')) ?>: <?= e($edit['cover_path']) ?></p>
         <?php endif; ?>
@@ -362,18 +372,57 @@ admin_page_open(t('albums.manage'), 'albums');
         </div>
         <p class="check-row"><button type="button" id="add-social" class="linklike">&plus; <?= e(t('albums.field.more_socials')) ?></button></p>
 
+        <div class="design-row">
+        <div class="design-col">
         <h3><?= e(t('albums.field.appearance')) ?></h3>
+        <?php $bgVal = (string)($edit['bg_preset'] ?? 'noir');
+        if ($bgVal === 'blur') $bgVal = 'blur2'; // legacy value from v1.2
+        $bgGroup = str_starts_with($bgVal, 'blur') ? 'blur'
+            : (in_array($bgVal, ['noir', 'gris', 'blanc', 'beige', 'rose', 'adapt1', 'adapt2', 'adapt3'], true) ? 'solid'
+            : ($bgVal === 'ambilight' ? 'ambilight' : 'video')); ?>
+        <input type="hidden" name="bg_preset" id="bg_preset" value="<?= e($bgVal) ?>">
         <label><?= e(t('albums.field.background')) ?></label>
-        <div class="swatches">
-            <?php foreach ([['noir', 'albums.bg.black', '#141414'], ['gris', 'albums.bg.grey', '#4d4d4d'], ['blanc', 'albums.bg.white', '#f0f0f0'], ['beige', 'albums.bg.beige', '#d6b399'], ['rose', 'albums.bg.rose', '#f05078'], ['blur', 'albums.bg.blur', null]] as [$val, $lab, $color]): ?>
+        <div class="bg-choice">
+            <?php foreach ([['blur', 'albums.bg.blur'], ['solid', 'albums.bg.solid'], ['ambilight', 'albums.bg.ambilight'], ['video', 'albums.bg.video']] as [$g, $k]): ?>
                 <p class="swatch-choice">
-                    <input type="radio" id="bg-<?= e($val) ?>" name="bg_preset" value="<?= e($val) ?>" <?= ($edit['bg_preset'] ?? 'noir') === $val ? 'checked' : '' ?>>
-                    <label class="inline" for="bg-<?= e($val) ?>">
-                        <?php if ($color): ?><span class="swatch" style="background:<?= $color ?>"></span><?php else: ?><span class="swatch swatch-blur">&#9650;</span><?php endif; ?>
-                        <?= e(t($lab)) ?>
-                    </label>
+                    <input type="radio" id="bgc-<?= e($g) ?>" name="bg_group" value="<?= e($g) ?>" <?= $bgGroup === $g ? 'checked' : '' ?>>
+                    <label class="inline" for="bgc-<?= e($g) ?>"><?= e(t($k)) ?></label>
                 </p>
             <?php endforeach; ?>
+        </div>
+        <div class="bg-sub" data-sub="blur" <?= $bgGroup === 'blur' ? '' : 'hidden' ?>>
+            <?php $legacyBlur = ['blur1' => 25, 'blur2' => 50, 'blur3' => 80];
+            $blurVal = isset($edit['blur_amount']) && $edit['blur_amount'] !== null ? (int)$edit['blur_amount'] : ($legacyBlur[$bgVal] ?? 50); ?>
+            <label for="blur_amount"><?= e(t('albums.bg.blur_amount')) ?> &ndash; <span id="blur_amount_val"><?= $blurVal ?>%</span></label>
+            <input type="range" id="blur_amount" name="blur_amount" min="0" max="100" step="5" value="<?= $blurVal ?>">
+        </div>
+        <div class="bg-sub" data-sub="solid" <?= $bgGroup === 'solid' ? '' : 'hidden' ?>>
+            <label for="bg_solid"><?= e(t('albums.bg.solid')) ?></label>
+            <select id="bg_solid" name="bg_solid">
+                <optgroup label="<?= e(t('albums.bg.solid')) ?>">
+                <?php foreach ([['noir', 'albums.bg.black'], ['gris', 'albums.bg.grey'], ['blanc', 'albums.bg.white'], ['beige', 'albums.bg.beige'], ['rose', 'albums.bg.rose']] as [$v, $k2]): ?>
+                    <option value="<?= e($v) ?>" <?= $bgVal === $v ? 'selected' : '' ?>><?= e(t($k2)) ?></option>
+                <?php endforeach; ?>
+                </optgroup>
+                <optgroup label="<?= e(t('albums.bg.adapt_group')) ?>">
+                <?php foreach ([['adapt1', 'albums.bg.adapt1'], ['adapt2', 'albums.bg.adapt2'], ['adapt3', 'albums.bg.adapt3']] as [$v2, $k3]): ?>
+                    <option value="<?= e($v2) ?>" <?= $bgVal === $v2 ? 'selected' : '' ?>><?= e(t($k3)) ?></option>
+                <?php endforeach; ?>
+                </optgroup>
+            </select>
+        </div>
+        <div class="bg-sub" data-sub="video" <?= $bgGroup === 'video' ? '' : 'hidden' ?>>
+            <label for="bg_video_file"><?= e(t('albums.bg.video_upload')) ?></label>
+            <input type="file" id="bg_video_file" name="bg_video" accept="video/mp4,video/webm">
+            <label for="video_id"><?= e(t('albums.bg.video_lib')) ?></label>
+            <select id="video_id" name="video_id">
+                <option value=""><?= e(t('albums.bg.video_none')) ?></option>
+                <?php foreach ($videos as $v): ?>
+                    <option value="<?= (int)$v['id'] ?>" <?= (string)($edit['video_id'] ?? '') === (string)$v['id'] ? 'selected' : '' ?>><?= e($v['name']) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <label for="video_dim"><?= e(t('albums.field.video_dim')) ?> &ndash; <span id="video_dim_val"><?= (int)($edit['video_dim'] ?? 70) ?>%</span></label>
+            <input type="range" id="video_dim" name="video_dim" min="0" max="100" step="5" value="<?= (int)($edit['video_dim'] ?? 70) ?>">
         </div>
         <label for="box_color"><?= e(t('albums.field.box_color')) ?></label>
         <select id="box_color" name="box_color">
@@ -382,10 +431,39 @@ admin_page_open(t('albums.manage'), 'albums');
             <?php endforeach; ?>
         </select>
         <p class="check-row"><input type="checkbox" id="box_transparent" name="box_transparent" value="1" <?= !empty($edit['box_transparent']) ? 'checked' : '' ?>><label class="inline" for="box_transparent"><?= e(t('albums.box.transparent')) ?></label></p>
+        <label for="link_text"><?= e(t('albums.link_text')) ?></label>
+        <select id="link_text" name="link_text">
+            <?php $linkTextVal = (string)($edit['link_text'] ?? ''); ?>
+            <option value="" <?= $linkTextVal === '' ? 'selected' : '' ?>><?= e(t('albums.link_text.auto')) ?></option>
+            <option value="clair" <?= $linkTextVal === 'clair' ? 'selected' : '' ?>><?= e(t('albums.link_text.light')) ?></option>
+            <option value="fonce" <?= $linkTextVal === 'fonce' ? 'selected' : '' ?>><?= e(t('albums.link_text.dark')) ?></option>
+        </select>
+        <?php $accentChoices = [['', 'albums.color.default_pink'], ['noir', 'albums.bg.black'], ['gris', 'albums.bg.grey'], ['blanc', 'albums.bg.white'], ['beige', 'albums.bg.beige'], ['rose', 'albums.bg.rose']]; ?>
+        <label for="flag_color"><?= e(t('albums.field.flag_color')) ?></label>
+        <select id="flag_color" name="flag_color">
+            <?php $flagVal = (string)($edit['flag_color'] ?? ''); foreach ($accentChoices as [$v4, $k4]): ?>
+                <option value="<?= e($v4) ?>" <?= $flagVal === $v4 ? 'selected' : '' ?>><?= e(t($k4)) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <label for="accent_color"><?= e(t('albums.field.accent_color')) ?></label>
+        <select id="accent_color" name="accent_color">
+            <?php $accentVal = (string)($edit['accent_color'] ?? ''); foreach ($accentChoices as [$v5, $k5]): ?>
+                <option value="<?= e($v5) ?>" <?= $accentVal === $v5 ? 'selected' : '' ?>><?= e(t($k5)) ?></option>
+            <?php endforeach; ?>
+        </select>
 
-        <p class="form-actions">
-            <button type="submit" name="preview_mode" value="1" formaction="preview.php" formmethod="post" target="_blank"><?= e(t('albums.preview')) ?> &nearr;</button>
-        </p>
+        </div>
+
+        <aside class="preview-col">
+            <p class="form-actions">
+                <button type="submit" name="preview_mode" value="1" formaction="preview.php" formmethod="post" formtarget="preview_frame"><?= e(t('albums.preview')) ?> &nearr;</button>
+            </p>
+            <div class="preview-panel" id="preview-panel" hidden>
+                <p class="small"><?= e(t('albums.preview_live')) ?></p>
+                <iframe name="preview_frame" title="preview"></iframe>
+            </div>
+        </aside>
+        </div>
     </div>
 
     <div class="form-box">
@@ -545,6 +623,13 @@ if (window.Sortable) {
 // stickers panel + album-out date toggles
 const stk = document.getElementById('stickers_enable');
 if (stk) stk.addEventListener('change', () => { document.getElementById('sticker-panel').hidden = !stk.checked; });
+// one sticker slot first; "+ Add another sticker" reveals the next (max 3)
+const addSlotBtn = document.getElementById('add-sticker-slot');
+if (addSlotBtn) addSlotBtn.addEventListener('click', function () {
+    const next = document.querySelector('.sticker-slot[hidden]');
+    if (next) next.hidden = false;
+    if (!document.querySelector('.sticker-slot[hidden]')) addSlotBtn.hidden = true;
+});
 const ao = document.getElementById('album_out');
 if (ao) ao.addEventListener('change', () => { document.getElementById('album-out-row').hidden = !ao.checked; });
 if (window.flatpickr && document.getElementById('release_date')) {
@@ -624,5 +709,134 @@ function T_action(o) {
         custom: <?= json_encode(t('action.custom')) ?>
     }[o] || o;
 }
+
+/* Design background: 4 choices, each revealing its own sub-panel.
+   The hidden bg_preset input always carries the final value for save + preview. */
+(function () {
+    var hidden = document.getElementById('bg_preset');
+    function syncBg() {
+        var g = document.querySelector('input[name="bg_group"]:checked');
+        var group = g ? g.value : 'blur';
+        document.querySelectorAll('.bg-sub').forEach(function (p) {
+            p.hidden = p.getAttribute('data-sub') !== group;
+        });
+        if (!hidden) return;
+        if (group === 'blur') {
+            hidden.value = 'blur'; // strength lives in its own blur_amount field
+        } else if (group === 'solid') {
+            var solid = document.getElementById('bg_solid');
+            hidden.value = solid ? solid.value : 'noir';
+        } else if (group === 'ambilight') {
+            hidden.value = 'ambilight';
+        } else {
+            hidden.value = 'video';
+        }
+    }
+    document.querySelectorAll('input[name="bg_group"], #bg_solid, #video_id')
+        .forEach(function (el) { el.addEventListener('change', syncBg); });
+    if (hidden) window.syncBg = syncBg;
+    syncBg();
+})();
+
+/* inline live preview (phase 2):
+   1) the click always reveals the panel;
+   2) the form state is POSTed to preview.php via fetch (snapshot in the session);
+   3) the preview page is then FETCHED (parent context → session cookies guaranteed)
+      and injected via srcdoc with <base href="/"> so relative URLs resolve.
+   Both requests carry a cache-buster + no-store: the preview can never show a
+   stale "same thing" again — the earlier symptom was browser/host caching. */
+(function () {
+    var btn = document.querySelector('[name=preview_mode]');
+    var panel = document.getElementById('preview-panel');
+    if (!btn || !panel) return;
+    var iframe = panel.querySelector('iframe');
+    var WAIT = '<style>html,body{height:100%;margin:0;background:#141414}'
+        + 'p{color:#f0f0f0;font-size:11px;letter-spacing:.3em;text-transform:uppercase;'
+        + 'font-family:sans-serif;text-align:center;padding-top:48%}</style><p>…</p>';
+    var WAIT_ERR_HEAD = '<style>html,body{height:100%;margin:0;background:#141414}'
+        + 'p{color:#f05078;font-size:11px;letter-spacing:.15em;text-transform:uppercase;'
+        + 'font-family:sans-serif;text-align:center;padding-top:38%;max-width:82%;margin-left:auto;margin-right:auto}'
+        + '</style><p>';
+    function errPage(msg) {
+        var safe = String(msg || 'unknown error').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return WAIT_ERR_HEAD + safe + '</p>';
+    }
+    function marker(html, fallback) {
+        var m = String(html || '').match(/<!--PREVIEW-ERROR:([\s\S]*?)-->/);
+        return m ? m[1].trim() : fallback;
+    }
+    var wide = window.matchMedia && window.matchMedia('(min-width: 1280px)').matches;
+    var runId = 0;
+    function runPreview(form) {
+        var myRun = ++runId; // only the LATEST run may paint the iframe
+        if (window.syncBg) window.syncBg(); // final bg choice before snapshotting
+        var t = Date.now();
+        var fd = new FormData(form);
+        fd.set('preview_mode', '1');
+        if (iframe) iframe.srcdoc = WAIT;
+        fetch('preview.php?t=' + t, { method: 'POST', body: fd, cache: 'no-store' })
+            .then(function (r) {
+                if (!r.ok) return r.text().then(function (tx) {
+                    throw new Error(marker(tx, 'step 1 failed (saving the form state), status ' + r.status));
+                });
+            })
+            .then(function () {
+                return fetch('/preview-page.php?lang=' + LANG + '&t=' + Date.now(), { cache: 'no-store' });
+            })
+            .then(function (r) {
+                if (!r.ok) return r.text().then(function (tx) {
+                    throw new Error(marker(tx, 'step 2 failed (loading the preview page), status ' + r.status));
+                });
+                return r.text();
+            })
+            .then(function (html) {
+                if (myRun !== runId) return; // a newer run is already on its way
+                if (html.indexOf('class="release-page') === -1) {
+                    throw new Error(marker(html, 'an unexpected page was served (cache?)'));
+                }
+                if (iframe) iframe.srcdoc = html.replace('<head>', '<head><base href="/">');
+            })
+            .catch(function (err) {
+                // NEVER submit the real form here: it would SAVE the album and show the releases list
+                if (myRun !== runId) return;
+                if (iframe) iframe.srcdoc = errPage(err && err.message);
+            });
+    }
+    btn.addEventListener('click', function (ev) {
+        panel.hidden = false;
+        if (!window.fetch) return; // very old browser: native POST into the iframe as a fallback
+        ev.preventDefault();
+        var form = btn.closest('form');
+        if (!form) return;
+        runPreview(form);
+    });
+    // wide screens: the preview sits beside the options and refreshes AUTOMATICALLY
+    // (debounced) after the first Preview click has opened it
+    if (wide) {
+        var form = btn.closest('form');
+        if (form) {
+            var tm = null;
+            var schedule = function () {
+                if (panel.hidden) return;
+                clearTimeout(tm);
+                tm = setTimeout(function () { runPreview(form); }, 900);
+            };
+            form.addEventListener('input', schedule);
+            form.addEventListener('change', schedule);
+        }
+    }
+})();
+
+/* range sliders: live % display (video dimming + blur strength) */
+(function () {
+    [['video_dim', 'video_dim_val'], ['blur_amount', 'blur_amount_val']].forEach(function (pair) {
+        var el = document.getElementById(pair[0]);
+        if (!el) return;
+        var out = document.getElementById(pair[1]);
+        el.addEventListener('input', function () {
+            if (out) out.textContent = el.value + '%';
+        });
+    });
+})();
 </script>
 <?php admin_page_close();

@@ -387,3 +387,75 @@ select option:checked, select option:hover { background: #d6b399; color: #141414
 /* checkboxes stay glued to their label, not the next question */
 .check-row { margin: 12px 0 0; }
 .check-row label.inline { margin: 0; }
+
+/* inline live preview (phase 2): the exclusive page renders inside the form */
+.preview-panel { margin: 14px 0 0; }
+.preview-panel iframe {
+  width: 440px; max-width: 100%;
+  height: 760px;
+  border: 1px solid #4d4d4d;
+  background: #141414;
+  display: block;
+}
+.small-open { font-size: .78rem; color: inherit; opacity: .7; }
+.small-open:hover { opacity: 1; }
+
+/* v1.4 phase 2c: the live preview is integrated INSIDE the Release Page box, on the
+   right of the design options. It is sticky: it follows the scroll and stays facing
+   the options. ONE scrollbar only (inside the iframe), sized to the screen. */
+@media (min-width: 1280px) {
+  .design-row { display: flex; align-items: flex-start; gap: 30px; }
+  .design-col { flex: 1 1 auto; min-width: 0; }
+  .preview-col { flex: 0 0 450px; position: sticky; top: 96px; }
+  .preview-panel iframe { width: 100%; height: calc(100vh - 200px); max-height: 900px; }
+}
+@media (max-width: 1279px) {
+  .design-row { display: block; }
+}
+
+/* video dimming slider (0 % = black, 100 % = normal) */
+input[type="range"]#video_dim {
+  width: 100%;
+  height: 22px;
+  padding: 0;
+  margin: 4px 0 2px;
+  accent-color: #d6b399;
+  background: transparent;
+}
+
+/* ---------- v1.4 phase 2: statistics ---------- */
+.stats-filter { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; margin: 0 0 28px; }
+.stats-filter label { display: flex; flex-direction: column; gap: 5px; font-size: .8rem; letter-spacing: .05em; text-transform: uppercase; }
+.stats-filter button { height: 40px; padding: 0 26px; }
+.cols2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin-bottom: 28px; }
+@media (max-width: 780px) { .cols2 { grid-template-columns: 1fr; } }
+.stat-section { border: 1px solid #4d4d4d; padding: 18px 18px 20px; background: transparent; }
+.stat-section h2 { margin: 0 0 16px; font-size: .85rem; letter-spacing: .14em; text-transform: uppercase; color: #d6b399; }
+.stat-block { display: flex; flex-direction: column; gap: 12px; }
+.sbar { display: flex; flex-direction: column; gap: 4px; }
+.sbar-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.sbar-name { font-size: .86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbar-count { font-size: .86rem; color: #d6b399; font-variant-numeric: tabular-nums; }
+.sbar-track { height: 8px; background: #2a2a2a; border-radius: 4px; overflow: hidden; }
+.sbar-fill { height: 100%; background: #d6b399; border-radius: 4px; transition: width .4s ease; }
+.stat-section .list { margin: 0; }
+
+/* ---------- v1.4 phase 2: design background picker (4 choices) ---------- */
+.bg-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 0 0 10px; text-align: left; }
+.bg-choice .swatch-choice { display: flex; justify-content: flex-start; align-items: center; gap: 8px; margin: 0; text-align: left; }
+.bg-choice .swatch-choice label { margin: 0; }
+.bg-choice input[type="radio"] { width: 15px; height: 15px; padding: 0; margin: 0; flex: 0 0 auto; accent-color: #d6b399; }
+.bg-sub { border: 1px dashed #4d4d4d; padding: 12px 14px 14px; margin: 10px 0 16px; }
+.bg-sub label { display: block; margin: 0 0 6px; }
+/* more breathing room between an option and the label of the NEXT one */
+.bg-sub label:not(:first-child) { margin-top: 16px; }
+.bg-sub input[type="file"] { margin: 0 0 4px; }
+.video-card video { width: 100%; height: 150px; background: #141414; border: 1px solid #4d4d4d; display: block; }
+
+/* library: inline rename of entries (covers / stickers / music / videos) */
+.rename-row { display: flex; gap: 6px; margin: 6px 0 0; }
+.rename-row input[type="text"] { flex: 1 1 auto; width: auto; min-width: 0; padding: 6px 8px; }
+.rename-row button { padding: 6px 10px; white-space: nowrap; }
+
+/* small thumbnail of the cover currently attached to the album */
+.cover-current-thumb { display: block; max-width: 120px; max-height: 120px; border-radius: 6px; margin-top: 8px; border: 1px solid #ddd; }
