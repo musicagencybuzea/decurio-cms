@@ -67,6 +67,9 @@ $_SESSION['preview_snapshot'] = [
     'box_color' => $p['box_color'],
     'box_transparent' => $p['box_transparent'],
     'link_text' => $p['link_text'] !== '' ? $p['link_text'] : null,
+    'flag_color' => $p['flag_color'] !== '' ? $p['flag_color'] : null,
+    'accent_color' => $p['accent_color'] !== '' ? $p['accent_color'] : null,
+    'video_dim' => $p['video_dim'],
     'status' => 'draft',
     'publish_at' => null,
 ];

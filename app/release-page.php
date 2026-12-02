@@ -39,6 +39,13 @@ function render_release_page(array $album, bool $preview): never
     // then a small script recolours the page from the cover's own palette
     $adaptGrade = str_starts_with($bg, 'adapt') ? substr($bg, -1) : '';
     $bodyClass = $adaptGrade !== '' ? 'bg-noir bg-adapt bg-adapt' . $adaptGrade : 'bg-' . $bg;
+    // v1.4 phase 2b: per-release colours (exclusive page only). "" / unknown = brand default pink.
+    $accentHexMap = ['noir' => '#141414', 'gris' => '#4d4d4d', 'blanc' => '#f0f0f0', 'beige' => '#d6b399', 'rose' => '#f05078'];
+    $flagHex = $accentHexMap[(string)($album['flag_color'] ?? '')] ?? '#f05078';
+    $accentHex = $accentHexMap[(string)($album['accent_color'] ?? '')] ?? '#f05078';
+    $albumVars = ':root{--accent:' . $accentHex . ';--rel-flag:' . $flagHex . ';}';
+    // video/Canvas dimming: 0 = black, 100 = normal (default 70)
+    $videoDim = max(0, min(100, (int)($album['video_dim'] ?? 70)));
 
     http_response_code(200);
     ?>
@@ -51,14 +58,14 @@ function render_release_page(array $album, bool $preview): never
 <title><?= e($album['title']) ?> – decurio</title>
 <link rel="stylesheet" href="<?= e(asset_url('assets/css/site.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset_url('assets/css/release.css')) ?>">
-<style><?= design_vars($settings) ?></style>
+<style><?= design_vars($settings) . $albumVars ?></style>
 </head>
 <body class="release-page <?= e($bodyClass) ?><?= e($inkClass) ?><?= $stickerClass ?>">
 <?php if (str_starts_with($bg, 'blur') && !empty($album['cover_path'])): ?>
 <div class="bg-blur-layer blur-g<?= e(substr($bg, -1)) ?>" style="background-image:url('<?= e($album['cover_path']) ?>')"></div>
 <?php endif; ?>
 <?php if ($bg === 'video' && $bgVideoPath !== ''): ?>
-<video class="bg-canvas-video" src="/<?= e($bgVideoPath) ?>" autoplay muted loop playsinline></video>
+<video class="bg-canvas-video" src="/<?= e($bgVideoPath) ?>" style="filter: brightness(<?= $videoDim ?>%)" autoplay muted loop playsinline></video>
 <?php endif; ?>
 <?php if ($preview): ?><div class="preview-banner">PREVIEW</div><?php endif; ?>
 

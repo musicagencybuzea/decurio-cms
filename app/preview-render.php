@@ -23,16 +23,18 @@ function preview_render(): void
             // Live preview: the form state as it is on screen right now, saved or not
             $fields = ['title', 'subtitle', 'artists', 'release_number', 'links_json', 'socials_json',
                        'extra_socials_json', 'sticker_slots_json', 'bg_preset', 'video_id', 'box_color', 'box_transparent',
-                       'link_text', 'release_date', 'status', 'publish_at'];
+                       'link_text', 'flag_color', 'accent_color', 'video_dim', 'release_date', 'status', 'publish_at'];
             if (!$previewAlbum && !empty($snap['title'])) {
                 $previewAlbum = array_fill_keys([
                     'id', 'title', 'subtitle', 'is_single', 'release_number', 'artists', 'cover_path', 'links_json',
                     'socials_json', 'extra_socials_json', 'sticker_slots_json', 'bg_preset', 'video_id', 'box_color',
-                    'box_transparent', 'link_text', 'music_id', 'publish_at', 'status', 'sort_order', 'created_at', 'updated_at', 'release_date'], '');
+                    'box_transparent', 'link_text', 'flag_color', 'accent_color', 'music_id', 'publish_at', 'status',
+                    'sort_order', 'created_at', 'updated_at', 'release_date'], '');
                 $previewAlbum['id'] = 0;
                 $previewAlbum['is_single'] = 0;
                 $previewAlbum['box_transparent'] = 0;
                 $previewAlbum['music_id'] = null;
+                $previewAlbum['video_dim'] = 70; // default video brightness for brand-new previews
             }
             if ($previewAlbum) {
                 foreach ($fields as $f) {

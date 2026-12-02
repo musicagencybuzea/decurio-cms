@@ -132,7 +132,7 @@ body.release-page {
 
 /* link rows: layout (base) lives in site.css — release page only overrides colours */
 .rlink { border: 1px solid rgba(20, 20, 20, .25); }
-.rlink.primary { border-color: #f05078; }
+/* v1.4 phase 2b: the first link is NOT pre-selected/highlighted any more */
 .rlink .act:hover { color: #141414; }
 
 /* possible link-box colours, independent of the background */
@@ -232,7 +232,10 @@ body.release-page {
 
 /* ---------- v1.4 phase 2: 4 background designs ---------- */
 /* blur grades (base .bg-blur-layer stays) */
-.blur-g1 { filter: blur(18px) saturate(.65); opacity: .22; }
+/* Lightly blurred (g1) = cover ENLARGED, seen from afar: light pixel-like blur only,
+   colours stay VIVID (saturation up, dark tint of the base layer removed) */
+.blur-g1 { background-size: 150%; filter: blur(5px) saturate(1.5) brightness(1.04); opacity: .55; }
+.blur-g1::after { background: rgba(20, 20, 20, 0); }
 .blur-g2 { filter: blur(36px) saturate(.7); opacity: .3; }
 .blur-g3 { filter: blur(70px) saturate(.75); opacity: .4; }
 /* Ambilight: oversized, heavily blurred copy of the cover glowing behind it */
@@ -269,4 +272,26 @@ video.bg-canvas-video {
 /* vertical screen (phone held upright): proportional fill, crops the sides, never stretched */
 @media (orientation: portrait) {
   video.bg-canvas-video { object-fit: cover; }
+}
+
+/* ---------- v1.4 phase 2b ---------- */
+/* per-release flag colour (falls back to the accent colour = button colour) */
+.release-page .album-flags .flag { color: var(--rel-flag, var(--accent)); }
+
+/* really transparent link box: no fill, no border lines, no blur - whatever the
+   page background and whatever the box colour is */
+.link-box.box-transparent,
+.bg-noir .link-box.box-transparent,
+.bg-blur .link-box.box-transparent,
+.bg-blanc .link-box.box-transparent,
+.bg-beige .link-box.box-transparent,
+.bg-rose .link-box.box-transparent,
+.bg-gris .link-box.box-transparent,
+.bg-ambilight .link-box.box-transparent,
+.bg-video .link-box.box-transparent,
+.bg-adapt .link-box.box-transparent {
+  background: transparent !important;
+  border-color: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }

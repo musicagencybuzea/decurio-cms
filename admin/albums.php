@@ -77,6 +77,28 @@ function resolve_cover(int $oldId): string
     return '';
 }
 
+/** Column names that really exist in the albums table (robust even if a migration was not imported yet). */
+function album_columns(): array
+{
+    static $cols = null;
+    if ($cols === null) {
+        $cols = [];
+        try {
+            $cols = db()->query('SHOW COLUMNS FROM albums')->fetchAll(PDO::FETCH_COLUMN) ?: [];
+        } catch (Throwable $e) {
+            $cols = [];
+        }
+        if (!$cols) {
+            // SHOW COLUMNS failed (should not happen): fall back to the full known list
+            $cols = ['id', 'title', 'subtitle', 'is_single', 'release_number', 'artists', 'cover_path',
+                'links_json', 'socials_json', 'extra_socials_json', 'sticker_slots_json', 'music_id', 'bg_preset',
+                'video_id', 'video_dim', 'box_color', 'box_transparent', 'link_text', 'flag_color', 'accent_color',
+                'release_date', 'publish_at', 'status', 'sort_order', 'created_at', 'updated_at'];
+        }
+    }
+    return $cols;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['preview_mode'])) {
     csrf_check();
 
@@ -100,20 +122,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['preview_mode'])) {
     }
 
     $cover = resolve_cover($id);
-    register_cover($cover, $p['title']); // auto-add every new cover to the cover library
 
     // video/Canvas background: a freshly uploaded file goes straight into the video library
     $newVideoId = save_video_upload();
     if ($newVideoId) $p['video_id'] = $newVideoId;
 
-    if ($id) {
-        $q = db()->prepare('UPDATE albums SET title=?,subtitle=?,is_single=?,release_number=?,artists=?,cover_path=?,links_json=?,socials_json=?,extra_socials_json=?,sticker_slots_json=?,bg_preset=?,video_id=?,box_color=?,box_transparent=?,link_text=?,release_date=?,publish_at=?,status=?,updated_at=NOW() WHERE id=?');
-        $q->execute([$p['title'], $p['subtitle'], $p['is_single'], $p['release_number'] !== '' ? $p['release_number'] : null, $p['artists'], $cover, json_encode($p['links'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), json_encode($p['socials'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), json_encode($p['extras'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: null, ($p['stickers_on'] ? json_encode($p['slots']) : null), $p['bg'], $p['video_id'], $p['box_color'], $p['box_transparent'], $p['link_text'] !== '' ? $p['link_text'] : null, $p['release_date'] !== '' ? $p['release_date'] : null, $publishAt, $status, $id]);
-    } else {
-        $min = (int)db()->query('SELECT COALESCE(MIN(sort_order),10) FROM albums')->fetchColumn();
-        $q = db()->prepare('INSERT INTO albums(title,subtitle,is_single,release_number,artists,cover_path,links_json,socials_json,extra_socials_json,sticker_slots_json,bg_preset,video_id,box_color,box_transparent,link_text,release_date,publish_at,status,sort_order,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())');
-        $q->execute([$p['title'], $p['subtitle'], $p['is_single'], $p['release_number'] !== '' ? $p['release_number'] : null, $p['artists'], $cover, json_encode($p['links'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), json_encode($p['socials'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), json_encode($p['extras'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: null, ($p['stickers_on'] ? json_encode($p['slots']) : null), $p['bg'], $p['video_id'], $p['box_color'], $p['box_transparent'], $p['link_text'] !== '' ? $p['link_text'] : null, $p['release_date'] !== '' ? $p['release_date'] : null, $publishAt, $status, $min - 10]);
+    // Build the row data, then keep ONLY the columns that exist in this database.
+    // This makes saving immune to a migration that has not been imported yet, and
+    // immune to placeholder/column mismatches (the former "save = error page" bug).
+    $data = [
+        'title' => $p['title'],
+        'subtitle' => $p['subtitle'],
+        'is_single' => $p['is_single'],
+        'release_number' => $p['release_number'] !== '' ? $p['release_number'] : null,
+        'artists' => $p['artists'],
+        'cover_path' => $cover,
+        'links_json' => json_encode($p['links'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        'socials_json' => json_encode($p['socials'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+        'extra_socials_json' => json_encode($p['extras'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: null,
+        'sticker_slots_json' => ($p['stickers_on'] ? json_encode($p['slots']) : null),
+        'bg_preset' => $p['bg'],
+        'video_id' => $p['video_id'],
+        'video_dim' => $p['video_dim'],
+        'box_color' => $p['box_color'],
+        'box_transparent' => $p['box_transparent'],
+        'link_text' => $p['link_text'] !== '' ? $p['link_text'] : null,
+        'flag_color' => $p['flag_color'] !== '' ? $p['flag_color'] : null,
+        'accent_color' => $p['accent_color'] !== '' ? $p['accent_color'] : null,
+        'release_date' => $p['release_date'] !== '' ? $p['release_date'] : null,
+        'publish_at' => $publishAt,
+        'status' => $status,
+    ];
+    $cols = album_columns();
+    $data = array_intersect_key($data, array_flip($cols));
+    try {
+        if ($id && in_array('id', $cols, true)) {
+            if (in_array('updated_at', $cols, true)) $data['updated_at'] = date('Y-m-d H:i:s');
+            $set = implode(', ', array_map(fn($c) => "`$c`=?", array_keys($data)));
+            $q = db()->prepare("UPDATE albums SET $set WHERE id=?");
+            $q->execute([...array_values($data), $id]);
+        } else {
+            if (in_array('sort_order', $cols, true)) {
+                $min = (int)db()->query('SELECT COALESCE(MIN(sort_order),10) FROM albums')->fetchColumn();
+                $data['sort_order'] = $min - 10;
+            }
+            if (in_array('created_at', $cols, true)) $data['created_at'] = date('Y-m-d H:i:s');
+            if (in_array('updated_at', $cols, true)) $data['updated_at'] = date('Y-m-d H:i:s');
+            $names = implode(', ', array_map(fn($c) => "`$c`", array_keys($data)));
+            $marks = implode(', ', array_fill(0, count($data), '?'));
+            $q = db()->prepare("INSERT INTO albums($names) VALUES($marks)");
+            $q->execute(array_values($data));
+        }
+    } catch (Throwable $eSave) {
+        // clear, branded error instead of the host's error page
+        fail(t('err.save_db') . ' ' . $eSave->getMessage());
     }
+    // auto-add the cover to the cover library only AFTER the album is safely stored
+    // (before, a failed save left the cover in the library while the release was lost)
+    register_cover($cover, $p['title']);
     unset($_SESSION['preview_snapshot']); // saved version now matches the preview
     redirect('releases.php?saved=1');
 }
@@ -350,6 +416,8 @@ admin_page_open(t('albums.manage'), 'albums');
                     <option value="<?= (int)$v['id'] ?>" <?= (string)($edit['video_id'] ?? '') === (string)$v['id'] ? 'selected' : '' ?>><?= e($v['name']) ?></option>
                 <?php endforeach; ?>
             </select>
+            <label for="video_dim"><?= e(t('albums.field.video_dim')) ?> &ndash; <span id="video_dim_val"><?= (int)($edit['video_dim'] ?? 70) ?>%</span></label>
+            <input type="range" id="video_dim" name="video_dim" min="0" max="100" step="5" value="<?= (int)($edit['video_dim'] ?? 70) ?>">
         </div>
         <label for="box_color"><?= e(t('albums.field.box_color')) ?></label>
         <select id="box_color" name="box_color">
@@ -365,11 +433,23 @@ admin_page_open(t('albums.manage'), 'albums');
             <option value="clair" <?= $linkTextVal === 'clair' ? 'selected' : '' ?>><?= e(t('albums.link_text.light')) ?></option>
             <option value="fonce" <?= $linkTextVal === 'fonce' ? 'selected' : '' ?>><?= e(t('albums.link_text.dark')) ?></option>
         </select>
+        <?php $accentChoices = [['', 'albums.color.default_pink'], ['noir', 'albums.bg.black'], ['gris', 'albums.bg.grey'], ['blanc', 'albums.bg.white'], ['beige', 'albums.bg.beige'], ['rose', 'albums.bg.rose']]; ?>
+        <label for="flag_color"><?= e(t('albums.field.flag_color')) ?></label>
+        <select id="flag_color" name="flag_color">
+            <?php $flagVal = (string)($edit['flag_color'] ?? ''); foreach ($accentChoices as [$v4, $k4]): ?>
+                <option value="<?= e($v4) ?>" <?= $flagVal === $v4 ? 'selected' : '' ?>><?= e(t($k4)) ?></option>
+            <?php endforeach; ?>
+        </select>
+        <label for="accent_color"><?= e(t('albums.field.accent_color')) ?></label>
+        <select id="accent_color" name="accent_color">
+            <?php $accentVal = (string)($edit['accent_color'] ?? ''); foreach ($accentChoices as [$v5, $k5]): ?>
+                <option value="<?= e($v5) ?>" <?= $accentVal === $v5 ? 'selected' : '' ?>><?= e(t($k5)) ?></option>
+            <?php endforeach; ?>
+        </select>
 
         <p class="form-actions">
             <button type="submit" name="preview_mode" value="1" formaction="preview.php" formmethod="post" formtarget="preview_frame"><?= e(t('albums.preview')) ?> &nearr;</button>
         </p>
-        <p class="form-actions"><a class="small-open" href="#" id="open-preview-tab" target="_blank" hidden><?= e(t('albums.preview_tab')) ?> &nearr;&nearr;</a></p>
         <div class="preview-panel" id="preview-panel" hidden>
             <p class="small"><?= e(t('albums.preview_live')) ?></p>
             <iframe name="preview_frame" title="preview"></iframe>
@@ -659,7 +739,6 @@ function T_action(o) {
 (function () {
     var btn = document.querySelector('[name=preview_mode]');
     var panel = document.getElementById('preview-panel');
-    var tab = document.getElementById('open-preview-tab');
     if (!btn || !panel) return;
     var iframe = panel.querySelector('iframe');
     var WAIT = '<style>html,body{height:100%;margin:0;background:#141414}'
@@ -679,7 +758,10 @@ function T_action(o) {
     }
     btn.addEventListener('click', function (ev) {
         panel.hidden = false;
-        if (tab) tab.hidden = false;
+        // wide screens: place the preview BESIDE the form instead of below it
+        if (window.matchMedia && window.matchMedia('(min-width: 1280px)').matches) {
+            document.body.classList.add('preview-side');
+        }
         if (!window.fetch) return; // very old browser: native POST into the iframe as a fallback
         ev.preventDefault();
         var form = btn.closest('form');
@@ -709,14 +791,22 @@ function T_action(o) {
                     throw new Error(marker(html, 'an unexpected page was served (cache?)'));
                 }
                 if (iframe) iframe.srcdoc = html.replace('<head>', '<head><base href="/">');
-                if (tab) tab.href = '/preview-page.php?lang=' + LANG + '&x=' + Date.now();
             })
             .catch(function (err) {
                 // NEVER submit the real form here: it would SAVE the album and show the releases list
                 if (iframe) iframe.srcdoc = errPage(err && err.message);
             });
     });
-    if (tab) tab.href = '/preview-page.php?lang=' + LANG;
+})();
+
+/* video dimming slider: live % display */
+(function () {
+    var vd = document.getElementById('video_dim');
+    if (!vd) return;
+    var out = document.getElementById('video_dim_val');
+    vd.addEventListener('input', function () {
+        if (out) out.textContent = vd.value + '%';
+    });
 })();
 </script>
 <?php admin_page_close();

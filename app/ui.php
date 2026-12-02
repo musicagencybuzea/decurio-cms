@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 const BOX_COLORS = ['auto', 'noir', 'gris', 'blanc', 'beige', 'rose'];
 const BG_PRESETS = ['noir', 'gris', 'blanc', 'beige', 'rose', 'blur1', 'blur2', 'blur3', 'ambilight', 'video', 'adapt1', 'adapt2', 'adapt3'];
+/** Colour choices for the per-release flag + link-button colours on the exclusive page (hex map lives in release-page.php). */
+const ALBUM_ACCENT_KEYS = ['noir', 'gris', 'blanc', 'beige', 'rose'];
 const STICKER_POSITIONS = ['tl', 'tc', 'tr'];
 const LINK_ACTIONS = ['play', 'buy', 'download', 'visit', 'listen', 'learn', 'subscribe', 'join', 'support'];
 
@@ -286,6 +288,13 @@ function collect_album_post(bool $forPreview): array
     // link text colour for this release's link box on the exclusive page ("" = automatic)
     $lt = trim((string)($_POST['link_text'] ?? ''));
     $out['link_text'] = in_array($lt, ['clair', 'fonce'], true) ? $lt : '';
+    // per-release colours, exclusive page only ("" = brand default: pink)
+    $fc = trim((string)($_POST['flag_color'] ?? ''));
+    $out['flag_color'] = in_array($fc, ALBUM_ACCENT_KEYS, true) ? $fc : '';
+    $ac = trim((string)($_POST['accent_color'] ?? ''));
+    $out['accent_color'] = in_array($ac, ALBUM_ACCENT_KEYS, true) ? $ac : '';
+    // video/Canvas dimming: 0 = fully black, 100 = fully normal (default 70)
+    $out['video_dim'] = max(0, min(100, (int)($_POST['video_dim'] ?? 70)));
     return $out;
 }
 
