@@ -277,6 +277,7 @@ return [
         'albums.field.video_dim' => 'Video visibility – 0 % = black, 100 % = normal',
         'albums.color.default_pink' => 'Pink (default)',
         'err.save_db' => 'Saving failed. Technical detail:',
+        'albums.bg.blur_amount' => 'Blur strength – 0 % = sharp, 100 % = extremely blurred',
     ],
     'fr' => [
         'nav.dashboard' => 'Tableau de bord',
@@ -553,6 +554,7 @@ return [
         'albums.field.video_dim' => 'Visibilité de la vidéo – 0 % = noire, 100 % = normale',
         'albums.color.default_pink' => 'Rose (par défaut)',
         'err.save_db' => 'Enregistrement impossible. Détail technique :',
+        'albums.bg.blur_amount' => 'Force du flou – 0 % = nette, 100 % = extrêmement floue',
     ],
     'de' => [
         'nav.dashboard' => 'Übersicht',
@@ -829,5 +831,6 @@ return [
         'albums.field.video_dim' => 'Videosichtbarkeit – 0 % = schwarz, 100 % = normal',
         'albums.color.default_pink' => 'Pink (Standard)',
         'err.save_db' => 'Speichern fehlgeschlagen. Technisches Detail:',
+        'albums.bg.blur_amount' => 'Weichzeichnung – 0 % = scharf, 100 % = extrem weichgezeichnet',
     ],
 ];

@@ -92,7 +92,7 @@ function album_columns(): array
             // SHOW COLUMNS failed (should not happen): fall back to the full known list
             $cols = ['id', 'title', 'subtitle', 'is_single', 'release_number', 'artists', 'cover_path',
                 'links_json', 'socials_json', 'extra_socials_json', 'sticker_slots_json', 'music_id', 'bg_preset',
-                'video_id', 'video_dim', 'box_color', 'box_transparent', 'link_text', 'flag_color', 'accent_color',
+                'video_id', 'video_dim', 'blur_amount', 'box_color', 'box_transparent', 'link_text', 'flag_color', 'accent_color',
                 'release_date', 'publish_at', 'status', 'sort_order', 'created_at', 'updated_at'];
         }
     }
@@ -144,6 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !isset($_POST['preview_mode'])) {
         'bg_preset' => $p['bg'],
         'video_id' => $p['video_id'],
         'video_dim' => $p['video_dim'],
+        'blur_amount' => $p['blur_amount'],
         'box_color' => $p['box_color'],
         'box_transparent' => $p['box_transparent'],
         'link_text' => $p['link_text'] !== '' ? $p['link_text'] : null,
@@ -367,6 +368,8 @@ admin_page_open(t('albums.manage'), 'albums');
         </div>
         <p class="check-row"><button type="button" id="add-social" class="linklike">&plus; <?= e(t('albums.field.more_socials')) ?></button></p>
 
+        <div class="design-row">
+        <div class="design-col">
         <h3><?= e(t('albums.field.appearance')) ?></h3>
         <?php $bgVal = (string)($edit['bg_preset'] ?? 'noir');
         if ($bgVal === 'blur') $bgVal = 'blur2'; // legacy value from v1.2
@@ -384,12 +387,10 @@ admin_page_open(t('albums.manage'), 'albums');
             <?php endforeach; ?>
         </div>
         <div class="bg-sub" data-sub="blur" <?= $bgGroup === 'blur' ? '' : 'hidden' ?>>
-            <label for="bg_blur_grade"><?= e(t('albums.bg.blur_degree')) ?></label>
-            <select id="bg_blur_grade" name="bg_blur_grade">
-                <option value="1" <?= $bgVal === 'blur1' ? 'selected' : '' ?>><?= e(t('albums.bg.blur1')) ?></option>
-                <option value="2" <?= $bgVal === 'blur2' ? 'selected' : '' ?>><?= e(t('albums.bg.blur2')) ?></option>
-                <option value="3" <?= $bgVal === 'blur3' ? 'selected' : '' ?>><?= e(t('albums.bg.blur3')) ?></option>
-            </select>
+            <?php $legacyBlur = ['blur1' => 25, 'blur2' => 50, 'blur3' => 80];
+            $blurVal = isset($edit['blur_amount']) && $edit['blur_amount'] !== null ? (int)$edit['blur_amount'] : ($legacyBlur[$bgVal] ?? 50); ?>
+            <label for="blur_amount"><?= e(t('albums.bg.blur_amount')) ?> &ndash; <span id="blur_amount_val"><?= $blurVal ?>%</span></label>
+            <input type="range" id="blur_amount" name="blur_amount" min="0" max="100" step="5" value="<?= $blurVal ?>">
         </div>
         <div class="bg-sub" data-sub="solid" <?= $bgGroup === 'solid' ? '' : 'hidden' ?>>
             <label for="bg_solid"><?= e(t('albums.bg.solid')) ?></label>
@@ -447,12 +448,17 @@ admin_page_open(t('albums.manage'), 'albums');
             <?php endforeach; ?>
         </select>
 
-        <p class="form-actions">
-            <button type="submit" name="preview_mode" value="1" formaction="preview.php" formmethod="post" formtarget="preview_frame"><?= e(t('albums.preview')) ?> &nearr;</button>
-        </p>
-        <div class="preview-panel" id="preview-panel" hidden>
-            <p class="small"><?= e(t('albums.preview_live')) ?></p>
-            <iframe name="preview_frame" title="preview"></iframe>
+        </div>
+
+        <aside class="preview-col">
+            <p class="form-actions">
+                <button type="submit" name="preview_mode" value="1" formaction="preview.php" formmethod="post" formtarget="preview_frame"><?= e(t('albums.preview')) ?> &nearr;</button>
+            </p>
+            <div class="preview-panel" id="preview-panel" hidden>
+                <p class="small"><?= e(t('albums.preview_live')) ?></p>
+                <iframe name="preview_frame" title="preview"></iframe>
+            </div>
+        </aside>
         </div>
     </div>
 
@@ -712,8 +718,7 @@ function T_action(o) {
         });
         if (!hidden) return;
         if (group === 'blur') {
-            var grade = document.getElementById('bg_blur_grade');
-            hidden.value = 'blur' + (grade ? grade.value : '2');
+            hidden.value = 'blur'; // strength lives in its own blur_amount field
         } else if (group === 'solid') {
             var solid = document.getElementById('bg_solid');
             hidden.value = solid ? solid.value : 'noir';
@@ -723,7 +728,7 @@ function T_action(o) {
             hidden.value = 'video';
         }
     }
-    document.querySelectorAll('input[name="bg_group"], #bg_blur_grade, #bg_solid, #video_id')
+    document.querySelectorAll('input[name="bg_group"], #bg_solid, #video_id')
         .forEach(function (el) { el.addEventListener('change', syncBg); });
     if (hidden) window.syncBg = syncBg;
     syncBg();
@@ -756,16 +761,10 @@ function T_action(o) {
         var m = String(html || '').match(/<!--PREVIEW-ERROR:([\s\S]*?)-->/);
         return m ? m[1].trim() : fallback;
     }
-    btn.addEventListener('click', function (ev) {
-        panel.hidden = false;
-        // wide screens: place the preview BESIDE the form instead of below it
-        if (window.matchMedia && window.matchMedia('(min-width: 1280px)').matches) {
-            document.body.classList.add('preview-side');
-        }
-        if (!window.fetch) return; // very old browser: native POST into the iframe as a fallback
-        ev.preventDefault();
-        var form = btn.closest('form');
-        if (!form) return;
+    var wide = window.matchMedia && window.matchMedia('(min-width: 1280px)').matches;
+    var runId = 0;
+    function runPreview(form) {
+        var myRun = ++runId; // only the LATEST run may paint the iframe
         if (window.syncBg) window.syncBg(); // final bg choice before snapshotting
         var t = Date.now();
         var fd = new FormData(form);
@@ -787,6 +786,7 @@ function T_action(o) {
                 return r.text();
             })
             .then(function (html) {
+                if (myRun !== runId) return; // a newer run is already on its way
                 if (html.indexOf('class="release-page') === -1) {
                     throw new Error(marker(html, 'an unexpected page was served (cache?)'));
                 }
@@ -794,18 +794,44 @@ function T_action(o) {
             })
             .catch(function (err) {
                 // NEVER submit the real form here: it would SAVE the album and show the releases list
+                if (myRun !== runId) return;
                 if (iframe) iframe.srcdoc = errPage(err && err.message);
             });
+    }
+    btn.addEventListener('click', function (ev) {
+        panel.hidden = false;
+        if (!window.fetch) return; // very old browser: native POST into the iframe as a fallback
+        ev.preventDefault();
+        var form = btn.closest('form');
+        if (!form) return;
+        runPreview(form);
     });
+    // wide screens: the preview sits beside the options and refreshes AUTOMATICALLY
+    // (debounced) after the first Preview click has opened it
+    if (wide) {
+        var form = btn.closest('form');
+        if (form) {
+            var tm = null;
+            var schedule = function () {
+                if (panel.hidden) return;
+                clearTimeout(tm);
+                tm = setTimeout(function () { runPreview(form); }, 900);
+            };
+            form.addEventListener('input', schedule);
+            form.addEventListener('change', schedule);
+        }
+    }
 })();
 
-/* video dimming slider: live % display */
+/* range sliders: live % display (video dimming + blur strength) */
 (function () {
-    var vd = document.getElementById('video_dim');
-    if (!vd) return;
-    var out = document.getElementById('video_dim_val');
-    vd.addEventListener('input', function () {
-        if (out) out.textContent = vd.value + '%';
+    [['video_dim', 'video_dim_val'], ['blur_amount', 'blur_amount_val']].forEach(function (pair) {
+        var el = document.getElementById(pair[0]);
+        if (!el) return;
+        var out = document.getElementById(pair[1]);
+        el.addEventListener('input', function () {
+            if (out) out.textContent = el.value + '%';
+        });
     });
 })();
 </script>

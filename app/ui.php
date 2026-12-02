@@ -38,7 +38,8 @@ function platform_logo(string $name): string
         case str_contains($n, 'apple') || str_contains($n, 'itunes'):
             return '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.6 4.9c.7-.9 1.2-2 1-3.2-1 .1-2.2.7-2.9 1.6-.7.8-1.2 2-1 3.1 1.1 0 2.2-.6 2.9-1.5zM17.7 12.2c0-2.5 2-3.7 2.1-3.8-1.2-1.7-2.9-1.9-3.5-2-1.5-.1-2.9.9-3.7.9-.8 0-1.9-.9-3.2-.8-1.6 0-3.1 1-4 2.4-1.7 2.9-.4 7.2 1.2 9.6.8 1.1 1.7 2.4 3 2.4 1.2 0 1.7-.8 3.2-.8s1.9.8 3.2.8c1.3 0 2.2-1.2 3-2.3.9-1.4 1.3-2.7 1.3-2.8-.1 0-2.6-1-2.6-3.6z"/></svg>';
         case str_contains($n, 'deezer'):
-            return '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="5" width="3.4" height="3.4"/><rect x="7.5" y="5" width="3.4" height="3.4"/><rect x="13" y="5" width="3.4" height="3.4"/><rect x="18.5" y="5" width="3.4" height="3.4"/><rect x="7.5" y="10.3" width="3.4" height="3.4"/><rect x="13" y="10.3" width="3.4" height="3.4"/><rect x="18.5" y="10.3" width="3.4" height="3.4"/><rect x="13" y="15.6" width="3.4" height="3.4"/><rect x="18.5" y="15.6" width="3.4" height="3.4"/></svg>';
+            // official equalizer geometry: staggered horizontal bars, rows of 1 / 3 / 4 / 3
+            return '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="18.81" y="4.16" width="5.19" height="3.03"/><rect x="6.27" y="8.38" width="5.19" height="3.03"/><rect x="12.54" y="8.38" width="5.19" height="3.03"/><rect x="18.81" y="8.38" width="5.19" height="3.03"/><rect x="0" y="12.59" width="5.19" height="3.03"/><rect x="6.27" y="12.59" width="5.19" height="3.03"/><rect x="12.54" y="12.59" width="5.19" height="3.03"/><rect x="18.81" y="12.59" width="5.19" height="3.03"/><rect x="6.27" y="16.81" width="5.19" height="3.03"/><rect x="12.54" y="16.81" width="5.19" height="3.03"/><rect x="18.81" y="16.81" width="5.19" height="3.03"/></svg>';
         case str_contains($n, 'youtube'):
             return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M10 8.6l6 3.4-6 3.4z" fill="currentColor" stroke="none"/></svg>';
         case str_contains($n, 'tidal'):
@@ -295,6 +296,8 @@ function collect_album_post(bool $forPreview): array
     $out['accent_color'] = in_array($ac, ALBUM_ACCENT_KEYS, true) ? $ac : '';
     // video/Canvas dimming: 0 = fully black, 100 = fully normal (default 70)
     $out['video_dim'] = max(0, min(100, (int)($_POST['video_dim'] ?? 70)));
+    // blur background strength: 0 = sharp cover, 100 = extremely blurred (default 50)
+    $out['blur_amount'] = max(0, min(100, (int)($_POST['blur_amount'] ?? 50)));
     return $out;
 }
 

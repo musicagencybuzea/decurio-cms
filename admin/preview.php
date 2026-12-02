@@ -70,6 +70,7 @@ $_SESSION['preview_snapshot'] = [
     'flag_color' => $p['flag_color'] !== '' ? $p['flag_color'] : null,
     'accent_color' => $p['accent_color'] !== '' ? $p['accent_color'] : null,
     'video_dim' => $p['video_dim'],
+    'blur_amount' => $p['blur_amount'],
     'status' => 'draft',
     'publish_at' => null,
 ];

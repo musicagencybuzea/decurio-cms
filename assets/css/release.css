@@ -16,15 +16,10 @@ body.release-page {
   z-index: -2;
   background-size: cover;
   background-position: center;
-  filter: blur(60px) saturate(.75);
-  opacity: .32;
+  filter: blur(26px) saturate(1.35) brightness(1.04); /* fallback; strength is set inline per release */
+  opacity: .85;
 }
-.bg-blur-layer::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgba(20, 20, 20, .45);
-}
+/* NO dark veil over the blur any more: it muted every colour (v1.4 phase 2c) */
 
 .bg-noir { background: #141414; color: #f0f0f0; }
 .bg-gris { background: #4d4d4d; color: #f0f0f0; }
@@ -231,13 +226,9 @@ body.release-page {
 .release-page.ink-fonce .link-box .small { color: #141414 !important; }
 
 /* ---------- v1.4 phase 2: 4 background designs ---------- */
-/* blur grades (base .bg-blur-layer stays) */
-/* Lightly blurred (g1) = cover ENLARGED, seen from afar: light pixel-like blur only,
-   colours stay VIVID (saturation up, dark tint of the base layer removed) */
-.blur-g1 { background-size: 150%; filter: blur(5px) saturate(1.5) brightness(1.04); opacity: .55; }
-.blur-g1::after { background: rgba(20, 20, 20, 0); }
-.blur-g2 { filter: blur(36px) saturate(.7); opacity: .3; }
-.blur-g3 { filter: blur(70px) saturate(.75); opacity: .4; }
+/* blur strength: no more fixed grades - a slider (0 % sharp ... 100 % extremely blurred)
+   is rendered INLINE on the layer by release-page.php; colours stay vivid (saturate up,
+   no dark veil). Legacy blur1/2/3 values map to 25/50/80 %. */
 /* Ambilight: oversized, heavily blurred copy of the cover glowing behind it */
 .bg-ambilight { background: #141414; color: #f0f0f0; }
 .ambilight-glow {

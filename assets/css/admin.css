@@ -400,20 +400,17 @@ select option:checked, select option:hover { background: #d6b399; color: #141414
 .small-open { font-size: .78rem; color: inherit; opacity: .7; }
 .small-open:hover { opacity: 1; }
 
-/* v1.4 phase 2b: on wide screens the live preview sits BESIDE the form (right side)
-   so options and preview are visible at the same time, no up/down scrolling */
+/* v1.4 phase 2c: the live preview is integrated INSIDE the Release Page box, on the
+   right of the design options. It is sticky: it follows the scroll and stays facing
+   the options. ONE scrollbar only (inside the iframe), sized to the screen. */
 @media (min-width: 1280px) {
-  body.preview-side .wrap { max-width: 700px; margin-left: 0; }
-  body.preview-side .preview-panel {
-    position: fixed;
-    top: 130px;
-    right: 24px;
-    width: 480px;
-    max-height: calc(100vh - 160px);
-    overflow: auto;
-    z-index: 6;
-  }
-  body.preview-side .preview-panel iframe { width: 100%; }
+  .design-row { display: flex; align-items: flex-start; gap: 30px; }
+  .design-col { flex: 1 1 auto; min-width: 0; }
+  .preview-col { flex: 0 0 450px; position: sticky; top: 96px; }
+  .preview-panel iframe { width: 100%; height: calc(100vh - 200px); max-height: 900px; }
+}
+@media (max-width: 1279px) {
+  .design-row { display: block; }
 }
 
 /* video dimming slider (0 % = black, 100 % = normal) */
@@ -450,6 +447,8 @@ input[type="range"]#video_dim {
 .bg-choice input[type="radio"] { width: 15px; height: 15px; padding: 0; margin: 0; flex: 0 0 auto; accent-color: #d6b399; }
 .bg-sub { border: 1px dashed #4d4d4d; padding: 12px 14px 14px; margin: 10px 0 16px; }
 .bg-sub label { display: block; margin: 0 0 6px; }
+/* more breathing room between an option and the label of the NEXT one */
+.bg-sub label:not(:first-child) { margin-top: 16px; }
 .bg-sub input[type="file"] { margin: 0 0 4px; }
 .video-card video { width: 100%; height: 150px; background: #141414; border: 1px solid #4d4d4d; display: block; }
 

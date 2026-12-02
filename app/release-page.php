@@ -46,6 +46,12 @@ function render_release_page(array $album, bool $preview): never
     $albumVars = ':root{--accent:' . $accentHex . ';--rel-flag:' . $flagHex . ';}';
     // video/Canvas dimming: 0 = black, 100 = normal (default 70)
     $videoDim = max(0, min(100, (int)($album['video_dim'] ?? 70)));
+    // blur strength: 0 % = sharp cover ... 100 % = extremely blurred (default 50;
+    // legacy blur1/2/3 rows map to 25/50/80). NO dark veil any more - colours stay vivid.
+    $blurPct = array_key_exists('blur_amount', $album) && $album['blur_amount'] !== null ? (int)$album['blur_amount'] : null;
+    if ($blurPct === null) $blurPct = ['blur1' => 25, 'blur2' => 50, 'blur3' => 80][$bg] ?? 50;
+    $blurPct = max(0, min(100, $blurPct));
+    $blurPx = (int)round(pow($blurPct / 100, 1.6) * 70); // 50 % ~ 26 px, 100 % = 70 px
 
     http_response_code(200);
     ?>
@@ -62,7 +68,7 @@ function render_release_page(array $album, bool $preview): never
 </head>
 <body class="release-page <?= e($bodyClass) ?><?= e($inkClass) ?><?= $stickerClass ?>">
 <?php if (str_starts_with($bg, 'blur') && !empty($album['cover_path'])): ?>
-<div class="bg-blur-layer blur-g<?= e(substr($bg, -1)) ?>" style="background-image:url('<?= e($album['cover_path']) ?>')"></div>
+<div class="bg-blur-layer" style="background-image:url('<?= e($album['cover_path']) ?>'); filter: blur(<?= $blurPx ?>px) saturate(1.35) brightness(1.04); opacity: .85;"></div>
 <?php endif; ?>
 <?php if ($bg === 'video' && $bgVideoPath !== ''): ?>
 <video class="bg-canvas-video" src="/<?= e($bgVideoPath) ?>" style="filter: brightness(<?= $videoDim ?>%)" autoplay muted loop playsinline></video>
