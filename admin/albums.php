@@ -289,13 +289,17 @@ admin_page_open(t('albums.manage'), 'albums');
 
         <label for="cover"><?= e(t('albums.field.cover')) ?></label>
         <input id="cover" type="file" name="cover" accept="image/jpeg,image/png,image/webp">
+        <?php $curCover = (string)($edit['cover_path'] ?? ''); ?>
         <label for="cover_lib_id"><?= e(t('albums.cover_lib')) ?></label>
         <select id="cover_lib_id" name="cover_lib_id">
             <option value=""><?= e(t('albums.cover_lib_none')) ?></option>
             <?php foreach ($covers as $c3): ?>
-                <option value="<?= (int)$c3['id'] ?>"><?= e($c3['name']) ?></option>
+                <option value="<?= (int)$c3['id'] ?>"<?= $curCover !== '' && (string)$c3['file_path'] === $curCover ? ' selected' : '' ?>><?= e($c3['name']) ?></option>
             <?php endforeach; ?>
         </select>
+        <?php if ($curCover !== ''): ?>
+            <img class="cover-current-thumb" src="../<?= e($curCover) ?>" alt="">
+        <?php endif; ?>
         <?php if (!empty($edit['cover_path'])): ?>
             <p class="small"><?= e(t('albums.field.cover_current')) ?>: <?= e($edit['cover_path']) ?></p>
         <?php endif; ?>

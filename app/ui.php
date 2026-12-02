@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 const BOX_COLORS = ['auto', 'noir', 'gris', 'blanc', 'beige', 'rose'];
-const BG_PRESETS = ['noir', 'gris', 'blanc', 'beige', 'rose', 'blur1', 'blur2', 'blur3', 'ambilight', 'video', 'adapt1', 'adapt2', 'adapt3'];
+const BG_PRESETS = ['noir', 'gris', 'blanc', 'beige', 'rose', 'blur', 'blur1', 'blur2', 'blur3', 'ambilight', 'video', 'adapt1', 'adapt2', 'adapt3'];
 /** Colour choices for the per-release flag + link-button colours on the exclusive page (hex map lives in release-page.php). */
 const ALBUM_ACCENT_KEYS = ['noir', 'gris', 'blanc', 'beige', 'rose'];
 const STICKER_POSITIONS = ['tl', 'tc', 'tr'];

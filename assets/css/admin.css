@@ -456,3 +456,6 @@ input[type="range"]#video_dim {
 .rename-row { display: flex; gap: 6px; margin: 6px 0 0; }
 .rename-row input[type="text"] { flex: 1 1 auto; width: auto; min-width: 0; padding: 6px 8px; }
 .rename-row button { padding: 6px 10px; white-space: nowrap; }
+
+/* small thumbnail of the cover currently attached to the album */
+.cover-current-thumb { display: block; max-width: 120px; max-height: 120px; border-radius: 6px; margin-top: 8px; border: 1px solid #ddd; }
